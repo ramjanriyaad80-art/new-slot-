@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lightning Link Pro Slot</title>
+
+<style>
+body {
+    font-family: Arial;
+    background: radial-gradient(circle, #1a1a1a, #000);
+    color: #fff;
+    text-align: center;
+    margin:0;
+}
+
+h1 { color: gold; }
+
+#slotContainer {
+    background: #222;
+    padding: 20px;
+    display: inline-block;
+    border-radius: 20px;
+    box-shadow: 0 0 20px gold;
+}
+
+/* REEL LAYOUT */
+#slotMachine {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+}
+
+.reel {
+    width: 80px;
+    height: 320px;
+    overflow: hidden;
+    background: #111;
+    border-radius: 10px;
+    position: relative;
+}
+
+.reelInner {
+    position: absolute;
+    width: 100%;
+}
+
+.cell {
+    height: 80px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    font-size:2em;
+}
+
+/* BUTTONS */
+button {
+    padding:10px 20px;
+    margin:10px;
+    border:none;
+    border-radius:10px;
+    background: linear-gradient(45deg, gold, orange);
+    font-weight:bold;
+    cursor:pointer;
+}
+
+#controls { margin-top:20px; }
+
+.win {
+    animation: glow 1s infinite alternate;
+}
+
+@keyframes glow {
+    from { text-shadow:0 0 5px gold; }
+    to { text-shadow:0 0 20px yellow; }
+}
+
+/* RULES MODAL */
+#rulesModal {
+    position: fixed;
+    top:0; left:0;
+    width:100%; height:100%;
+    background: rgba(0,0,0,0.8);
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    z-index: 10;
+}
+
+#rulesContent {
+    background:#222;
+    padding: 20px 30px;
+    border-radius: 15px;
+    box-shadow: 0 0 20px gold;
+    max-width: 400px;
+    text-align:left;
+}
+
+#rulesContent h2 { text-align:center; color: gold; }
+
+#rulesContent button {
+    display:block;
+    margin: 15px auto 0;
+}
+</style>
+</head>
+
+<body>
+
+<div id="rulesModal">
+    <div id="rulesContent">
+        <h2>🎰 Game Rules</h2>
+        <ul>
+            <li>Start with a balance of R1000.</li>
+            <li>Adjust your bet with +R50 / -R50 buttons.</li>
+            <li>Spin to match 3 symbols in a row to win payouts.</li>
+            <li>🔥 Free Spins trigger with 3 or more 🔥 symbols (6 free spins).</li>
+            <li>💰 Hold Spins trigger with 5 or more 💰 symbols (3 hold spins).</li>
+            <li>During hold spins, new 💰 symbols add to your total win.</li>
+        </ul>
+        <button onclick="closeRules()">OK</button>
+    </div>
+</div>
+
+<h1>🎰 Lightning Link Pro Slot</h1>
+
+<audio id="bgMusic" loop>
+    <source src="https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3">
+</audio>
+
+<button onclick="playMusic()">🔊 Play Music</button>
+
+<div id="slotContainer">
+    <div id="balance">Balance: R1000</div>
+    <div id="bet">Bet: R50</div>
+    <div id="feature"></div>
+
+    <div id="slotMachine"></div>
+
+    <div id="controls">
+        <button onclick="changeBet(50)">+R50</button>
+        <button onclick="changeBet(-50)">-R50</button>
+        <button onclick="spin()">SPIN</button>
+    </div>
+
+    <div id="message"></div>
+</div>
+
+<script>
+const rows=4, cols=5;
+let balance=1000, bet=50;
+
+let freeSpins=0, freeWin=0;
+let holdSpins=0, holdGrid=null, holdWins=0, holdTriggerCount=0;
+
+const symbols=[
+ {s:"🍒",p:10},{s:"🍋",p:15},{s:"🔔",p:20},
+ {s:"💎",p:25},{s:"⭐",p:50},
+ {s:"🔥",special:"free"}, // free spin
+ {s:"💰",special:"hold"}  // hold
+];
+
+const slot=document.getElementById("slotMachine");
+let reels=[];
+
+/* CREATE REELS */
+for(let c=0;c<cols;c++){
+    const reel=document.createElement("div");
+    reel.className="reel";
+
+    for(let r=0;r<rows;r++){
+        const cell=document.createElement("div");
+        cell.className="cell";
+        reel.appendChild(cell);
+    }
+
+    slot.appendChild(reel);
+    reels.push(reel);
+}
+
+function playMusic(){
+    document.getElementById("bgMusic").play();
+}
+
+function changeBet(v){
+    bet=Math.max(50,bet+v);
+    document.getElementById("bet").textContent=`Bet: R${bet}`;
+}
+
+/* RULES MODAL FUNCTIONS */
+function closeRules(){
+    document.getElementById("rulesModal").style.display="none";
+}
+
+/* REEL SPIN ANIMATION */
+function spinReels(finalGrid, callback){
+    let completed=0;
+
+    reels.forEach((reel, colIndex)=>{
+        const reelInner=document.createElement("div");
+        reelInner.className="reelInner";
+
+        // build long spin strip
+        for(let i=0;i<20;i++){
+            for(let r=0;r<rows;r++){
+                const div=document.createElement("div");
+                div.className="cell";
+                div.textContent=symbols[Math.floor(Math.random()*symbols.length)].s;
+                reelInner.appendChild(div);
+            }
+        }
+
+        reel.innerHTML="";
+        reel.appendChild(reelInner);
+
+        let spinHeight=reelInner.scrollHeight-(rows*80);
+
+        setTimeout(()=>{
+            reelInner.style.transition="transform 1s cubic-bezier(.2,.8,.3,1)";
+            reelInner.style.transform=`translateY(-${spinHeight}px)`;
+        }, colIndex*200);
+
+        setTimeout(()=>{
+            reel.innerHTML="";
+
+            for(let r=0;r<rows;r++){
+                const cell=document.createElement("div");
+                cell.className="cell";
+
+                let item=finalGrid[r][colIndex];
+
+                if(item==null){
+                    cell.innerHTML="";
+                }
+                else if(item.value){
+                    cell.innerHTML=`💰<br>R${item.value}`;
+                }
+                else{
+                    cell.textContent=item.s;
+                }
+
+                reel.appendChild(cell);
+            }
+
+            completed++;
+            if(completed===cols) callback();
+
+        },1200+colIndex*200);
+    });
+}
+
+/* MAIN SPIN */
+function spin(){
+
+    let isFree=freeSpins>0;
+    let isHold=holdSpins>0;
+
+    if(!isFree && !isHold){
+        if(balance<bet) return alert("No balance");
+        balance-=bet;
+    }
+
+    let grid=[];
+
+    if(isHold){
+        for(let r=0;r<rows;r++){
+            grid[r]=[];
+            for(let c=0;c<cols;c++){
+                if(holdGrid[r][c]){
+                    grid[r][c]=holdGrid[r][c];
+                } else {
+                    // Slightly higher chance to get hold win
+                    if(Math.random()<0.25){ 
+                        let val=Math.floor(Math.random()*500)+50;
+                        grid[r][c]={value:val};
+                        holdGrid[r][c]=grid[r][c];
+                        holdWins+=val;
+                    } else grid[r][c]=null;
+                }
+            }
+        }
+        holdSpins--;
+    }
+    else{
+        for(let r=0;r<rows;r++){
+            grid[r]=[];
+            for(let c=0;c<cols;c++){
+                let rand=Math.random();
+                if(rand<0.08) grid[r][c]={special:"free", s:"🔥"};  // 8% chance
+                else if(rand<0.15) grid[r][c]={special:"hold", s:"💰"}; // 7% chance
+                else grid[r][c]=symbols[Math.floor(Math.random()*5)]; // normal symbols
+            }
+        }
+    }
+
+    spinReels(grid, ()=>{
+
+        let win=0;
+
+        if(!isHold){
+            for(let r=0;r<rows;r++){
+                for(let c=0;c<cols-2;c++){
+                    let s=grid[r][c].s;
+                    if(!grid[r][c].p) continue;
+
+                    if(grid[r][c+1].s==s && grid[r][c+2].s==s){
+                        win+=grid[r][c].p*3;
+                    }
+                }
+            }
+        }
+
+        /* FREE SPIN TRIGGER */
+        if(!isHold){
+            let count=0;
+            grid.flat().forEach(x=>{ if(x.special=="free") count++; });
+            if(count>=3){ // easier trigger
+                freeSpins=6;
+                freeWin=0;
+            }
+        }
+
+        /* HOLD TRIGGER */
+        if(!isHold){
+            let count=0;
+            grid.flat().forEach(x=>{ if(x.special=="hold") count++; });
+            if(count>=5){ // easier trigger
+                holdSpins=3;
+                holdGrid=Array(rows).fill().map(()=>Array(cols).fill(null));
+                holdWins=0;
+                holdTriggerCount++;
+            }
+        }
+
+        /* FREE SPINS LOGIC */
+        if(isFree){
+            freeSpins--;
+            freeWin+=win;
+
+            document.getElementById("feature").textContent=
+                `🔥 Free Spins Left: ${freeSpins} | Win: R${freeWin}`;
+
+            if(freeSpins==0){
+                balance+=freeWin;
+                alert(`Free Spins Complete! Won R${freeWin}`);
+            }
+        }
+        else if(!isHold){
+            balance+=win;
+        }
+
+        /* HOLD LOGIC */
+        if(isHold){
+            document.getElementById("feature").textContent=
+                `💰 Hold Spins Left: ${holdSpins} | Total: R${holdWins}`;
+
+            if(holdSpins==0){
+                if(holdTriggerCount % 10 === 0){
+                    holdWins+=2000;
+                    alert("🔥 FULL SCREEN BONUS R2000!");
+                }
+                balance+=holdWins;
+                alert(`Hold Complete! Won R${holdWins}`);
+            }
+        }
+
+        document.getElementById("balance").textContent=`Balance: R${balance}`;
+        document.getElementById("message").textContent=`Win: R${win}`;
+    });
+}
+</script>
+
+</body>
+</html>
